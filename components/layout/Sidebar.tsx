@@ -15,6 +15,7 @@ import {
   IconTicket,
   IconArrowsExchange,
   IconTag,
+  IconChartPie,
   IconLogout,
 } from "@tabler/icons-react";
 import { BrandMark } from "@/components/BrandMark";
@@ -34,6 +35,7 @@ const NAV_ITEMS = [
   { href: "/clientes", label: "Clientes", icon: IconUsers, adminOnly: false },
   { href: "/gastos", label: "Gastos", icon: IconReceipt2, adminOnly: true },
   { href: "/rentabilidad", label: "Rentabilidad", icon: IconChartBar, adminOnly: true },
+  { href: "/graficos", label: "Gráficos", icon: IconChartPie, adminOnly: true },
 ] as const;
 
 export function Sidebar({ role }: { role: Role }) {

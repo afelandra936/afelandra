@@ -14,7 +14,7 @@ ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
 
 export type BarChartEntry = { label: string; value: number };
 
-export function BarChart({ entries }: { entries: BarChartEntry[] }) {
+export function BarChart({ entries, unit = "moneda" }: { entries: BarChartEntry[]; unit?: "moneda" | "unidades" }) {
   if (entries.length === 0) {
     return <p className="empty">No hay datos todavía.</p>;
   }
@@ -40,7 +40,7 @@ export function BarChart({ entries }: { entries: BarChartEntry[] }) {
           legend: { display: false },
           tooltip: {
             callbacks: {
-              label: (ctx) => fmt(ctx.parsed.x ?? 0),
+              label: (ctx) => (unit === "unidades" ? `${ctx.parsed.x ?? 0} u.` : fmt(ctx.parsed.x ?? 0)),
             },
           },
         },

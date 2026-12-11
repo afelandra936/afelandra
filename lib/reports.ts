@@ -150,3 +150,59 @@ export async function getVentasPorDia(desde: Date, hasta: Date): Promise<VentaPo
     }))
     .sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
 }
+
+/** Tipos que cuentan como Indumentaria en el gráfico de capital invertido; el resto de
+ * lo que no es calzado (carteras, cintos, etc.) va como Accesorios, así las tres
+ * categorías suman exactamente el valor total de stock. */
+const TIPOS_INDUMENTARIA = new Set(["Indumentaria", "Remera", "Jeans", "Camperas"]);
+
+export async function getGraficos(dias: number | null, tiposCalzado: string[]) {
+  const desde = dias ? new Date(Date.now() - dias * 24 * 60 * 60 * 1000) : null;
+  const [ventas, productos] = await Promise.all([
+    prisma.venta.findMany({
+      where: desde ? { fecha: { gte: desde } } : {},
+      select: { nombre: true, cantidad: true },
+    }),
+    prisma.producto.findMany({ select: { nombre: true, tipo: true, stock: true, costo: true } }),
+  ]);
+
+  const vendidas = new Map<string, number>();
+  for (const v of ventas) vendidas.set(v.nombre, (vendidas.get(v.nombre) ?? 0) + v.cantidad);
+
+  const stockPorModelo = new Map<string, number>();
+  const calzado = new Set(tiposCalzado);
+  let capitalCalzado = 0;
+  let capitalIndumentaria = 0;
+  let capitalAccesorios = 0;
+  for (const p of productos) {
+    stockPorModelo.set(p.nombre, (stockPorModelo.get(p.nombre) ?? 0) + p.stock);
+    const valor = p.stock * toNumber(p.costo);
+    if (calzado.has(p.tipo)) capitalCalzado += valor;
+    else if (TIPOS_INDUMENTARIA.has(p.tipo)) capitalIndumentaria += valor;
+    else capitalAccesorios += valor;
+  }
+
+  const masVendidos = [...vendidas.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
+    .map(([label, value]) => ({ label, value }));
+
+  // Menos vendidos: modelos con stock (aunque no se hayan vendido nunca en el período).
+  const menosVendidos = [...stockPorModelo.entries()]
+    .filter(([, stock]) => stock > 0)
+    .map(([nombre, stock]) => ({ nombre, stock, unidades: vendidas.get(nombre) ?? 0 }))
+    .sort((a, b) => a.unidades - b.unidades || b.stock - a.stock)
+    .slice(0, 10)
+    .map((m) => ({ label: m.nombre, value: m.unidades }));
+
+  return {
+    masVendidos,
+    menosVendidos,
+    capital: [
+      { label: "Calzado", value: capitalCalzado },
+      { label: "Indumentaria", value: capitalIndumentaria },
+      { label: "Accesorios", value: capitalAccesorios },
+    ],
+    capitalTotal: capitalCalzado + capitalIndumentaria + capitalAccesorios,
+  };
+}
