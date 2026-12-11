@@ -9,6 +9,7 @@ import {
   actualizarCostoTodosTalles,
   crearProducto,
   buscarDuplicadosProducto,
+  agregarTalle,
   type DuplicadoProducto,
   eliminarProducto,
   sumarStock,
@@ -231,6 +232,7 @@ export function StockView(props: Props) {
               idsMismoModelo={idsPorNombre.get(grupo.nombre) ?? []}
               sinMovimientoSet={sinMovimientoSet}
               ultimosIds={ultimosIds}
+              talleOpciones={["Único", ...ordenTallesPara(grupo.tipo, props.tiposAccesorio, props)]}
             />
           ))
         )}
@@ -249,6 +251,7 @@ function ModeloGroupSection({
   idsMismoModelo,
   sinMovimientoSet,
   ultimosIds,
+  talleOpciones,
 }: {
   grupo: { nombre: string; tipo: string; esAccesorio: boolean; items: ProductoDTO[] };
   role: Role;
@@ -259,6 +262,7 @@ function ModeloGroupSection({
   idsMismoModelo: string[];
   sinMovimientoSet: Set<string>;
   ultimosIds: Set<string>;
+  talleOpciones: string[];
 }) {
   const isAdmin = role === "admin";
   const nuevosEnGrupo = grupo.items.filter((p) => ultimosIds.has(p.id));
@@ -337,9 +341,88 @@ function ModeloGroupSection({
                 nuevo={ultimosIds.has(producto.id)}
               />
             ))}
+            <AgregarTalle
+              base={fila.items[0]}
+              talleOpciones={talleOpciones}
+              existentes={fila.items.map((p) => p.talle || "Único")}
+            />
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+function AgregarTalle({
+  base,
+  talleOpciones,
+  existentes,
+}: {
+  base: ProductoDTO;
+  talleOpciones: string[];
+  existentes: string[];
+}) {
+  const faltantes = talleOpciones.filter((t) => !existentes.includes(t));
+  const [abierto, setAbierto] = useState(false);
+  const [talle, setTalle] = useState("");
+  const [cantidad, setCantidad] = useState("1");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  if (!abierto) {
+    return (
+      <button
+        className="btn ghost small"
+        type="button"
+        style={{ alignSelf: "center" }}
+        onClick={() => {
+          setTalle(faltantes[0] ?? "");
+          setAbierto(true);
+        }}
+        title="Agregar un talle que todavía no está cargado en este color"
+      >
+        + Talle
+      </button>
+    );
+  }
+
+  function guardar() {
+    setError(null);
+    startTransition(async () => {
+      try {
+        await agregarTalle(base.id, talle, Number(cantidad));
+        setAbierto(false);
+        setCantidad("1");
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Error");
+      }
+    });
+  }
+
+  return (
+    <div className="variante-chip" style={{ minWidth: 150 }}>
+      <div className="variante-label">Nuevo talle</div>
+      <div className="variante-controls">
+        <select value={talle} onChange={(e) => setTalle(e.target.value)} disabled={pending} style={{ height: 30 }}>
+          {faltantes.map((t) => (
+            <option key={t} value={t}>{t}</option>
+          ))}
+        </select>
+        <input
+          className="variante-stock"
+          type="number"
+          min={1}
+          value={cantidad}
+          onChange={(e) => setCantidad(e.target.value)}
+          disabled={pending}
+          title="Cantidad"
+        />
+      </div>
+      <div style={{ display: "flex", gap: 6 }}>
+        <button className="btn small" type="button" onClick={guardar} disabled={pending || !talle}>OK</button>
+        <button className="btn ghost small" type="button" onClick={() => setAbierto(false)} disabled={pending}>Cancelar</button>
+      </div>
+      {error && <div style={{ color: "var(--danger)", fontSize: 11 }}>{error}</div>}
     </div>
   );
 }

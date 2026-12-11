@@ -409,3 +409,41 @@ export async function buscarDuplicadosProducto(data: {
 
   return { porNombre: porNombre.map(aDTO), porCodigo: porCodigo.map(aDTO) };
 }
+
+/**
+ * Agrega un talle que todavia no existe para un modelo+color ya cargado, con su stock
+ * inicial. Lo puede usar la empleada: los datos del producto (costo, marca, proveedor,
+ * tipo, minimo, observaciones) se copian de una variante existente del mismo color,
+ * asi que ella no necesita ver ni tipear el costo.
+ */
+export async function agregarTalle(baseId: string, talle: string, cantidad: number) {
+  await requireRole("admin", "empleada");
+  const cant = Math.round(cantidad);
+  if (!(cant > 0)) throw new Error("La cantidad tiene que ser mayor a 0");
+  const talleDB = talle.trim() === "Único" ? "" : talle.trim();
+  if (talle.trim() === "") throw new Error("Elegí un talle");
+
+  const base = await prisma.producto.findUnique({ where: { id: baseId } });
+  if (!base) throw new Error("No se encontró el producto de referencia");
+
+  const existente = await prisma.producto.findFirst({
+    where: { nombre: base.nombre, color: base.color, talle: { equals: talleDB, mode: "insensitive" } },
+  });
+  if (existente) throw new Error(`El talle ${talle.trim()} ya existe en este color — usá "+ Stock" para sumarle`);
+
+  await prisma.producto.create({
+    data: {
+      nombre: base.nombre,
+      tipo: base.tipo,
+      color: base.color,
+      marca: base.marca,
+      proveedorId: base.proveedorId,
+      talle: talleDB,
+      costo: base.costo,
+      stock: cant,
+      stockMin: base.stockMin,
+      observaciones: base.observaciones,
+    },
+  });
+  revalidatePath("/stock");
+}
