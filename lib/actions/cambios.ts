@@ -214,7 +214,7 @@ export async function listarCambios(): Promise<CambioDTO[]> {
   await requireRole("admin", "empleada");
   const cambios = await prisma.cambio.findMany({
     include: { cliente: { select: { nombre: true } } },
-    orderBy: { fecha: "desc" },
+    orderBy: [{ fecha: "desc" }, { createdAt: "desc" }],
   });
   return cambios.map((c) => ({
     id: c.id,

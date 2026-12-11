@@ -25,7 +25,7 @@ export default async function VentasPage({
             },
           }
         : {},
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ fecha: "desc" }, { createdAt: "desc" }],
       take: hayFiltro ? 1000 : 50,
       include: { pagos: true, producto: { select: { observaciones: true } } },
     }),

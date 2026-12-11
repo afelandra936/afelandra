@@ -89,7 +89,7 @@ export function VentasView(props: Props) {
           <p className="hint" style={{ margin: 0 }}>
             {props.desde || props.hasta
               ? `Ventas ${props.desde ? `desde el ${fmtDate(`${props.desde}T12:00:00`)}` : ""} ${props.hasta ? `hasta el ${fmtDate(`${props.hasta}T12:00:00`)}` : ""}`.trim()
-              : "Últimas 50 ventas cargadas."}
+              : "Últimas 50 ventas (ordenadas por fecha de la venta)."}
           </p>
           <form action="/ventas" method="get" style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
             <div className="field">

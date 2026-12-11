@@ -8,8 +8,8 @@ export default async function ProveedoresPage() {
   const [proveedores, config, productos] = await Promise.all([
     prisma.proveedor.findMany({
       include: {
-        remitos: { include: { items: true }, orderBy: { fecha: "desc" } },
-        pagos: { orderBy: { fecha: "desc" } },
+        remitos: { include: { items: true }, orderBy: [{ fecha: "desc" }, { createdAt: "desc" }] },
+        pagos: { orderBy: [{ fecha: "desc" }, { createdAt: "desc" }] },
       },
       orderBy: { nombre: "asc" },
     }),

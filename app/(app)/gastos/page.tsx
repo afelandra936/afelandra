@@ -4,7 +4,7 @@ import { serialize } from "@/lib/serialize";
 import { GastosView } from "./GastosView";
 
 export default async function GastosPage() {
-  const gastos = await prisma.gasto.findMany({ orderBy: { fecha: "desc" } });
+  const gastos = await prisma.gasto.findMany({ orderBy: [{ fecha: "desc" }, { createdAt: "desc" }] });
 
   const hoy = new Date();
   const delMes = gastos.filter(
