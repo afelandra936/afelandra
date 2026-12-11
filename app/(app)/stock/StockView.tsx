@@ -308,6 +308,11 @@ function ModeloGroupSection({
             {costoMin === costoMax ? fmt(costoMin) : `${fmt(costoMin)} – ${fmt(costoMax)}`}
           </span>
         )}
+        {isAdmin && costoMin !== costoMax && (
+          <span className="hint" style={{ margin: 0, color: "var(--danger)" }}>
+            Costos distintos — el costo de cada color está debajo de su nombre
+          </span>
+        )}
         <span className="hint" style={{ margin: 0 }}>
           {grupo.items[0].marca} · {grupo.items.length} {grupo.items.length === 1 ? "variante" : "variantes"} · {stockTotal} en stock
         </span>
@@ -320,7 +325,16 @@ function ModeloGroupSection({
       </div>
       {filasPorColor.map((fila) => (
         <div className="color-row" key={fila.color}>
-          <span className="color-row-label">{fila.color || "—"}</span>
+          <span className="color-row-label">
+            {fila.color || "—"}
+            {isAdmin && costoMin !== costoMax && (
+              <span className="num" style={{ display: "block", fontSize: 11, fontWeight: 600, color: "var(--leaf)" }}>
+                {[...new Set(fila.items.map((p) => p.costo))].length === 1
+                  ? fmt(fila.items[0].costo)
+                  : fila.items.map((p) => `${p.talle || "Único"}: ${fmt(p.costo)}`).join(" · ")}
+              </span>
+            )}
+          </span>
           <div className="variantes-grid">
             {fila.items.map((producto) => (
               <VarianteChip
