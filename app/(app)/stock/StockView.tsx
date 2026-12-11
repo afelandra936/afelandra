@@ -135,11 +135,14 @@ export function StockView(props: Props) {
   }
 
   // Últimos 10 artículos dados de alta: siempre por fecha de creación (editar no la toca).
-  const ultimosCargados = useMemo(
+  const ultimosIds = useMemo(
     () =>
-      [...productos]
-        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : b.id.localeCompare(a.id)))
-        .slice(0, 10),
+      new Set(
+        [...productos]
+          .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : b.id.localeCompare(a.id)))
+          .slice(0, 10)
+          .map((p) => p.id)
+      ),
     [productos]
   );
 
@@ -189,36 +192,6 @@ export function StockView(props: Props) {
         </div>
       )}
 
-      <div className="section-title" style={{ marginTop: 0 }}>Últimos 10 artículos cargados</div>
-      <div className="card" style={{ marginBottom: 24 }}>
-        {ultimosCargados.length === 0 ? (
-          <p className="empty">Todavía no cargaste productos.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Nombre</th>
-                <th>Color</th>
-                <th>Talle</th>
-                <th>Código</th>
-                <th>Cargado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ultimosCargados.map((p) => (
-                <tr key={p.id}>
-                  <td>{p.nombre}</td>
-                  <td>{p.color || "—"}</td>
-                  <td>{p.talle || "Único"}</td>
-                  <td className="num">{p.codigo ?? "—"}</td>
-                  <td>{fmtDateTime(p.createdAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
       {isAdmin && showForm && (
         <div className="card" style={{ marginBottom: 24 }}>
           <NuevoProductoForm
@@ -257,6 +230,7 @@ export function StockView(props: Props) {
               marcasProductos={props.marcasProductos}
               idsMismoModelo={idsPorNombre.get(grupo.nombre) ?? []}
               sinMovimientoSet={sinMovimientoSet}
+              ultimosIds={ultimosIds}
             />
           ))
         )}
@@ -274,6 +248,7 @@ function ModeloGroupSection({
   marcasProductos,
   idsMismoModelo,
   sinMovimientoSet,
+  ultimosIds,
 }: {
   grupo: { nombre: string; tipo: string; esAccesorio: boolean; items: ProductoDTO[] };
   role: Role;
@@ -283,8 +258,11 @@ function ModeloGroupSection({
   marcasProductos: string[];
   idsMismoModelo: string[];
   sinMovimientoSet: Set<string>;
+  ultimosIds: Set<string>;
 }) {
   const isAdmin = role === "admin";
+  const nuevosEnGrupo = grupo.items.filter((p) => ultimosIds.has(p.id));
+  const cargadoEn = nuevosEnGrupo.reduce((max, p) => (p.createdAt > max ? p.createdAt : max), "");
   const stockTotal = grupo.items.reduce((acc, p) => acc + p.stock, 0);
   const costoMin = Math.min(...grupo.items.map((p) => p.costo));
   const costoMax = Math.max(...grupo.items.map((p) => p.costo));
@@ -303,6 +281,15 @@ function ModeloGroupSection({
       <div className="modelo-header">
         <h3>{grupo.nombre}</h3>
         <span className={`tag ${grupo.esAccesorio ? "accesorio" : "calzado"}`}>{grupo.tipo}</span>
+        {nuevosEnGrupo.length > 0 && (
+          <span
+            className="tag"
+            style={{ background: "var(--gold-soft)", color: "var(--gold)", border: "1px solid var(--gold)" }}
+            title="Entre los últimos 10 artículos cargados"
+          >
+            Nuevo · cargado {fmtDateTime(cargadoEn)}
+          </span>
+        )}
         {isAdmin && (
           <span className="num" style={{ fontSize: 14, fontWeight: 600 }}>
             {costoMin === costoMax ? fmt(costoMin) : `${fmt(costoMin)} – ${fmt(costoMax)}`}
@@ -347,6 +334,7 @@ function ModeloGroupSection({
                 marcasProductos={marcasProductos}
                 idsMismoModelo={idsMismoModelo}
                 sinMovimiento={producto.stock > 0 && sinMovimientoSet.has(producto.id)}
+                nuevo={ultimosIds.has(producto.id)}
               />
             ))}
           </div>
@@ -360,6 +348,7 @@ function VarianteChip({
   producto,
   role,
   sinMovimiento,
+  nuevo,
   onDuplicate,
   tiposCalzado,
   tiposAccesorio,
@@ -369,6 +358,7 @@ function VarianteChip({
   producto: ProductoDTO;
   role: Role;
   sinMovimiento: boolean;
+  nuevo: boolean;
   onDuplicate: (producto: ProductoDTO) => void;
   tiposCalzado: string[];
   tiposAccesorio: string[];
@@ -429,7 +419,14 @@ function VarianteChip({
 
   return (
     <div className={`variante-chip ${estado}`}>
-      <div className="variante-label">{producto.talle || "Único"}</div>
+      <div className="variante-label">
+        {producto.talle || "Único"}
+        {nuevo && (
+          <span title={`Cargado ${fmtDateTime(producto.createdAt)}`} style={{ marginLeft: 6, fontSize: 10, color: "var(--gold)", fontWeight: 700 }}>
+            NUEVO
+          </span>
+        )}
+      </div>
       <div className="variante-controls">
         {isAdmin ? (
           <>
