@@ -360,3 +360,52 @@ export async function eliminarProducto(id: string, responsable: string) {
   );
   revalidatePath("/stock");
 }
+
+export type DuplicadoProducto = {
+  id: string;
+  nombre: string;
+  color: string;
+  talle: string;
+  codigo: string | null;
+  createdAt: string;
+};
+
+/**
+ * Para la advertencia (no bloqueante) al cargar o renombrar un producto: qué ya existe con
+ * ese nombre, y qué ya usa alguno de esos códigos de barras. excluirId evita que un
+ * producto se marque como duplicado de sí mismo al editarlo.
+ */
+export async function buscarDuplicadosProducto(data: {
+  nombre?: string;
+  codigos: string[];
+  excluirId?: string;
+}): Promise<{ porNombre: DuplicadoProducto[]; porCodigo: DuplicadoProducto[] }> {
+  await requireRole("admin");
+  const nombre = data.nombre?.trim();
+  const codigos = data.codigos.map((c) => c.trim()).filter(Boolean);
+  const excluir = data.excluirId ? { NOT: { id: data.excluirId } } : {};
+
+  const aDTO = (p: { id: string; nombre: string; color: string; talle: string; codigo: string | null; createdAt: Date }): DuplicadoProducto => ({
+    id: p.id,
+    nombre: p.nombre,
+    color: p.color,
+    talle: p.talle,
+    codigo: p.codigo,
+    createdAt: p.createdAt.toISOString(),
+  });
+
+  const [porNombre, porCodigo] = await Promise.all([
+    nombre
+      ? prisma.producto.findMany({
+          where: { nombre: { equals: nombre, mode: "insensitive" }, ...excluir },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 30,
+        })
+      : Promise.resolve([]),
+    codigos.length > 0
+      ? prisma.producto.findMany({ where: { codigo: { in: codigos }, ...excluir }, take: 30 })
+      : Promise.resolve([]),
+  ]);
+
+  return { porNombre: porNombre.map(aDTO), porCodigo: porCodigo.map(aDTO) };
+}

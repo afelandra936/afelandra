@@ -26,3 +26,19 @@ export function fmtDate(value: Date | string): string {
   const date = typeof value === "string" ? new Date(value) : value;
   return dateFormatter.format(date);
 }
+
+const dateTimeFormatter = new Intl.DateTimeFormat("es-AR", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+  timeZone: "America/Argentina/Buenos_Aires",
+});
+
+/** Fecha y hora fijas en horario de Argentina, para que servidor y navegador coincidan. */
+export function fmtDateTime(value: Date | string): string {
+  const date = typeof value === "string" ? new Date(value) : value;
+  return dateTimeFormatter.format(date);
+}

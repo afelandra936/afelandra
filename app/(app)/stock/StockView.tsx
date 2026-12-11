@@ -2,12 +2,14 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { IconTrash, IconPlus, IconCopy, IconPencil } from "@tabler/icons-react";
-import { fmt } from "@/lib/format";
+import { fmt, fmtDateTime } from "@/lib/format";
 import { esAgotado, esStockBajo } from "@/lib/stock";
 import {
   actualizarProducto,
   actualizarCostoTodosTalles,
   crearProducto,
+  buscarDuplicadosProducto,
+  type DuplicadoProducto,
   eliminarProducto,
   sumarStock,
 } from "@/lib/actions/productos";
@@ -90,7 +92,9 @@ export function StockView(props: Props) {
       items,
       maxCreatedAt: items.reduce((max, p) => (p.createdAt > max ? p.createdAt : max), items[0].createdAt),
     }));
-    gruposConFecha.sort((a, b) => (a.maxCreatedAt < b.maxCreatedAt ? 1 : a.maxCreatedAt > b.maxCreatedAt ? -1 : 0));
+    gruposConFecha.sort((a, b) =>
+      a.maxCreatedAt < b.maxCreatedAt ? 1 : a.maxCreatedAt > b.maxCreatedAt ? -1 : a.nombre.localeCompare(b.nombre, "es")
+    );
 
     return gruposConFecha.map((grupo) => {
       const esAcc = tiposAccesorioSet.has(grupo.items[0].tipo);
@@ -129,6 +133,15 @@ export function StockView(props: Props) {
     setSeed(producto);
     setShowForm(true);
   }
+
+  // Últimos 10 artículos dados de alta: siempre por fecha de creación (editar no la toca).
+  const ultimosCargados = useMemo(
+    () =>
+      [...productos]
+        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : b.id.localeCompare(a.id)))
+        .slice(0, 10),
+    [productos]
+  );
 
   const sinMovimientoSet = useMemo(() => new Set(props.sinMovimientoIds), [props.sinMovimientoIds]);
 
@@ -175,6 +188,36 @@ export function StockView(props: Props) {
           </div>
         </div>
       )}
+
+      <div className="section-title" style={{ marginTop: 0 }}>Últimos 10 artículos cargados</div>
+      <div className="card" style={{ marginBottom: 24 }}>
+        {ultimosCargados.length === 0 ? (
+          <p className="empty">Todavía no cargaste productos.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>Color</th>
+                <th>Talle</th>
+                <th>Código</th>
+                <th>Cargado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ultimosCargados.map((p) => (
+                <tr key={p.id}>
+                  <td>{p.nombre}</td>
+                  <td>{p.color || "—"}</td>
+                  <td>{p.talle || "Único"}</td>
+                  <td className="num">{p.codigo ?? "—"}</td>
+                  <td>{fmtDateTime(p.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
 
       {isAdmin && showForm && (
         <div className="card" style={{ marginBottom: 24 }}>
@@ -452,6 +495,7 @@ function EditProductoRow({
   const [observaciones, setObservaciones] = useState(producto.observaciones ?? "");
   const [aplicarCostoATodos, setAplicarCostoATodos] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [advertencia, setAdvertencia] = useState<{ porNombre: DuplicadoProducto[]; porCodigo: DuplicadoProducto[] } | null>(null);
   const [pending, startTransition] = useTransition();
 
   const costoCambio = Number(costo) !== producto.costo;
@@ -459,27 +503,49 @@ function EditProductoRow({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setAdvertencia(null);
+    const nombreCambio = nombre.trim().toLowerCase() !== producto.nombre.trim().toLowerCase();
+    const codigoCambio = codigo.trim() !== (producto.codigo ?? "") && codigo.trim() !== "";
+    if (!nombreCambio && !codigoCambio) {
+      startTransition(() => guardarAhora());
+      return;
+    }
     startTransition(async () => {
       try {
-        await actualizarProducto(producto.id, {
-          nombre,
-          tipo,
-          marca,
-          color,
-          talle,
-          codigo: codigo || null,
-          ...(aplicarCostoATodos && costoCambio ? {} : { costo: Number(costo) }),
-          stock: Number(stock),
-          observaciones: observaciones.trim() || null,
+        const dup = await buscarDuplicadosProducto({
+          nombre: nombreCambio ? nombre : undefined,
+          codigos: codigoCambio ? [codigo] : [],
+          excluirId: producto.id,
         });
-        if (aplicarCostoATodos && costoCambio) {
-          await actualizarCostoTodosTalles(idsMismoModelo, Number(costo));
-        }
-        onDone();
+        if (dup.porNombre.length > 0 || dup.porCodigo.length > 0) setAdvertencia(dup);
+        else await guardarAhora();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Error al guardar");
       }
     });
+  }
+
+  async function guardarAhora() {
+    setAdvertencia(null);
+    try {
+      await actualizarProducto(producto.id, {
+        nombre,
+        tipo,
+        marca,
+        color,
+        talle,
+        codigo: codigo || null,
+        ...(aplicarCostoATodos && costoCambio ? {} : { costo: Number(costo) }),
+        stock: Number(stock),
+        observaciones: observaciones.trim() || null,
+      });
+      if (aplicarCostoATodos && costoCambio) {
+        await actualizarCostoTodosTalles(idsMismoModelo, Number(costo));
+      }
+      onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error al guardar");
+    }
   }
 
   function handleEliminar() {
@@ -564,6 +630,14 @@ function EditProductoRow({
               </label>
             </div>
           )}
+          {advertencia && (
+            <AdvertenciaDuplicados
+              duplicados={advertencia}
+              pending={pending}
+              onContinuar={() => startTransition(() => guardarAhora())}
+              onCancelar={() => setAdvertencia(null)}
+            />
+          )}
           {error && <p style={{ color: "var(--danger)", fontSize: 13, flexBasis: "100%" }}>{error}</p>}
           <button className="btn" type="submit" disabled={pending}>Guardar</button>
           <button className="btn ghost" type="button" onClick={onCancel} disabled={pending}>Cancelar</button>
@@ -601,7 +675,14 @@ function NuevoProductoForm(props: Props & { seed: ProductoDTO | null; onDone: ()
   const [seleccion, setSeleccion] = useState<Record<string, { activo: boolean; stock: string; codigo: string }>>({});
   const [cantidadRapida, setCantidadRapida] = useState("1");
   const [error, setError] = useState<string | null>(null);
+  const [advertencia, setAdvertencia] = useState<{ porNombre: DuplicadoProducto[]; porCodigo: DuplicadoProducto[] } | null>(null);
   const [pending, startTransition] = useTransition();
+
+  function tallesElegidos() {
+    return Object.entries(seleccion)
+      .filter(([, v]) => v.activo)
+      .map(([talle, v]) => ({ talle, stock: Number(v.stock) || 0, codigo: v.codigo.trim() || undefined }));
+  }
 
   const esAccesorio = props.tiposAccesorio.includes(tipo);
   const chips = ["Único", ...ordenTallesPara(tipo, props.tiposAccesorio, props)];
@@ -637,9 +718,8 @@ function NuevoProductoForm(props: Props & { seed: ProductoDTO | null; onDone: ()
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    const talles = Object.entries(seleccion)
-      .filter(([, v]) => v.activo)
-      .map(([talle, v]) => ({ talle, stock: Number(v.stock) || 0, codigo: v.codigo.trim() || undefined }));
+    setAdvertencia(null);
+    const talles = tallesElegidos();
 
     const faltantes: string[] = [];
     if (!nombre.trim()) faltantes.push("Nombre");
@@ -654,22 +734,39 @@ function NuevoProductoForm(props: Props & { seed: ProductoDTO | null; onDone: ()
 
     startTransition(async () => {
       try {
-        await crearProducto({
+        const dup = await buscarDuplicadosProducto({
           nombre,
-          tipo,
-          color,
-          marca,
-          proveedorNombre: proveedorNombre || undefined,
-          costo: Number(costo),
-          stockMin: Number(stockMin) || 0,
-          observaciones: observaciones || undefined,
-          talles,
+          codigos: talles.map((t) => t.codigo).filter((c): c is string => !!c),
         });
-        props.onDone();
+        if (dup.porNombre.length > 0 || dup.porCodigo.length > 0) {
+          setAdvertencia(dup);
+          return;
+        }
+        await guardarAhora();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Error al guardar");
       }
     });
+  }
+
+  async function guardarAhora() {
+    setAdvertencia(null);
+    try {
+      await crearProducto({
+        nombre,
+        tipo,
+        color,
+        marca,
+        proveedorNombre: proveedorNombre || undefined,
+        costo: Number(costo),
+        stockMin: Number(stockMin) || 0,
+        observaciones: observaciones || undefined,
+        talles: tallesElegidos(),
+      });
+      props.onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error al guardar");
+    }
   }
 
   return (
@@ -771,11 +868,91 @@ function NuevoProductoForm(props: Props & { seed: ProductoDTO | null; onDone: ()
         </div>
       </div>
 
+      {advertencia && (
+        <AdvertenciaDuplicados
+          duplicados={advertencia}
+          pending={pending}
+          onContinuar={() => startTransition(() => guardarAhora())}
+          onCancelar={() => setAdvertencia(null)}
+        />
+      )}
+
       {error && <p style={{ color: "var(--danger)", fontSize: 13, flexBasis: "100%" }}>{error}</p>}
 
       <button className="btn" type="submit" disabled={pending}>
         Guardar producto
       </button>
     </form>
+  );
+}
+
+function AdvertenciaDuplicados({
+  duplicados,
+  pending,
+  onContinuar,
+  onCancelar,
+}: {
+  duplicados: { porNombre: DuplicadoProducto[]; porCodigo: DuplicadoProducto[] };
+  pending: boolean;
+  onContinuar: () => void;
+  onCancelar: () => void;
+}) {
+  const fuerte = duplicados.porCodigo.length > 0;
+  const color = fuerte ? "var(--danger)" : "var(--gold)";
+  return (
+    <div
+      role="alert"
+      style={{
+        flexBasis: "100%",
+        border: `2px solid ${color}`,
+        background: fuerte ? "var(--danger-soft)" : "var(--gold-soft)",
+        borderRadius: 8,
+        padding: 12,
+      }}
+    >
+      {fuerte && (
+        <div style={{ marginBottom: 10 }}>
+          <p style={{ color, fontWeight: 700, margin: "0 0 6px" }}>
+            Atención: ese código de barras ya está cargado en otro producto.
+          </p>
+          <p className="hint" style={{ margin: "0 0 6px" }}>
+            El código tiene que ser único (el lector lo usa para encontrar el producto), por eso no se puede guardar repetido. Cambialo
+            o corregí el otro producto.
+          </p>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
+            {duplicados.porCodigo.map((d) => (
+              <li key={d.id}>
+                Código {d.codigo} — {d.nombre} · {d.color || "sin color"} · talle {d.talle || "Único"} · cargado {fmtDateTime(d.createdAt)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {duplicados.porNombre.length > 0 && (
+        <div style={{ marginBottom: 10 }}>
+          <p style={{ fontWeight: 600, margin: "0 0 6px" }}>
+            Ya existe un producto con ese nombre. Compará antes de guardar:
+          </p>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
+            {duplicados.porNombre.map((d) => (
+              <li key={d.id}>
+                {d.nombre} · {d.color || "sin color"} · talle {d.talle || "Único"} · cargado {fmtDateTime(d.createdAt)}
+                {d.codigo ? ` · código ${d.codigo}` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {!fuerte && (
+          <button className="btn" type="button" onClick={onContinuar} disabled={pending}>
+            Es correcto, guardar igual
+          </button>
+        )}
+        <button className="btn ghost" type="button" onClick={onCancelar} disabled={pending}>
+          Cancelar, voy a revisar
+        </button>
+      </div>
+    </div>
   );
 }
