@@ -34,6 +34,7 @@ type VentaDTO = {
   id: string;
   fecha: string;
   nombre: string;
+  color: string;
   talle: string;
   cantidad: number;
   medioPago: string;
@@ -166,7 +167,7 @@ function VentaRow({ venta, isAdmin }: { venta: VentaDTO; isAdmin: boolean }) {
   const [mostrarObs, setMostrarObs] = useState(false);
 
   function handleDelete() {
-    const nombre = confirmarConNombre(`¿Eliminar la venta de ${venta.nombre}?`);
+    const nombre = confirmarConNombre(`¿Eliminar la venta de ${venta.nombre}${venta.color ? ` · ${venta.color}` : ""}?`);
     if (!nombre) return;
     startTransition(() => eliminarVenta(venta.id, nombre));
   }
@@ -181,7 +182,8 @@ function VentaRow({ venta, isAdmin }: { venta: VentaDTO; isAdmin: boolean }) {
           style={{ background: "none", border: "none", padding: 0, font: "inherit", color: "inherit", cursor: "pointer", textAlign: "left" }}
           title="Ver observación de esta variante"
         >
-          {venta.nombre} {venta.talle && <span className="num">({venta.talle})</span>}
+          {venta.nombre}
+          {venta.color && ` · ${venta.color}`} {venta.talle && <span className="num">({venta.talle})</span>}
         </button>
         {mostrarObs && (
           <div className="hint" style={{ marginTop: 4, fontStyle: venta.productoObservaciones ? "italic" : "normal" }}>

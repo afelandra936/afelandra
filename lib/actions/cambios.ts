@@ -127,6 +127,7 @@ export async function registrarCambio(data: {
           tipo: nuevo.tipo,
           proveedor: proveedorNombre,
           talle: nuevo.talle,
+          color: nuevo.color,
           cantidad: 1,
           medioPago: data.medioPago,
           vendedor,

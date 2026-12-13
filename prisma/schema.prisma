@@ -50,6 +50,7 @@ model Venta {
   tipo          String
   proveedor     String?
   talle         String
+  color         String   @default("") // snapshot histórico: no cambia si luego se edita el color del producto
   cantidad      Int
   medioPago     String
   vendedor      String

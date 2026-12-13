@@ -15,7 +15,7 @@ export type BackupData = {
   }[];
   ventas: {
     id: string; fecha: string; productoId: string; nombre: string; tipo: string;
-    proveedor: string | null; talle: string; cantidad: number; medioPago: string;
+    proveedor: string | null; talle: string; color?: string; cantidad: number; medioPago: string;
     vendedor: string; clienteId: string | null; clienteNombre: string | null;
     observaciones: string | null; sucursal: string | null; precioVenta: number;
     costoUnitario: number; promocionId: string | null; promocionNombre: string | null;
@@ -169,6 +169,7 @@ export async function importarDatos(data: BackupData) {
           tipo: v.tipo,
           proveedor: v.proveedor,
           talle: v.talle,
+          color: v.color ?? "",
           cantidad: v.cantidad,
           medioPago: v.medioPago,
           vendedor: v.vendedor,

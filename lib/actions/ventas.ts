@@ -125,6 +125,7 @@ export async function registrarVentaCarrito(
         tipo: producto.tipo,
         proveedor: proveedorNombre,
         talle: producto.talle,
+        color: producto.color,
         cantidad: item.cantidad,
         medioPago: medioPagoFinal,
         vendedor: input.vendedor.trim(),
@@ -250,6 +251,6 @@ export async function eliminarVenta(id: string, responsable: string) {
     ...notaCreditoRefunds,
   ]);
 
-  await registrarAuditoria("Venta", id, `${venta.nombre}${venta.talle ? ` (${venta.talle})` : ""} — ${fmtNum(venta.precioVenta)}`, responsable);
+  await registrarAuditoria("Venta", id, `${venta.nombre}${venta.color ? ` · ${venta.color}` : ""}${venta.talle ? ` (${venta.talle})` : ""} — ${fmtNum(venta.precioVenta)}`, responsable);
   revalidateAfterVenta();
 }
