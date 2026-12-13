@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { IconTrash } from "@tabler/icons-react";
 import { fmt, fmtDate } from "@/lib/format";
 import { MEDIOS, precioUnitario, factorPromocion, calcularMontoResto, resolverCoeficientes, ratioMedio } from "@/lib/pricing";
-import { registrarVentaCarrito, eliminarVenta, type ItemCarrito } from "@/lib/actions/ventas";
+import { registrarVentaCarrito, eliminarVenta, buscarVentasListado, type ItemCarrito } from "@/lib/actions/ventas";
 import { confirmarConNombre } from "@/lib/client/confirmar";
 import { buscarVoucherPorCodigo } from "@/lib/actions/vouchers";
 import { buscarNotaCreditoPorCliente } from "@/lib/actions/cambios";
@@ -85,55 +85,7 @@ export function VentasView(props: Props) {
         <NuevaVentaForm {...props} />
       </div>
 
-      <div className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 12 }}>
-          <p className="hint" style={{ margin: 0 }}>
-            {props.desde || props.hasta
-              ? `Ventas ${props.desde ? `desde el ${fmtDate(`${props.desde}T12:00:00`)}` : ""} ${props.hasta ? `hasta el ${fmtDate(`${props.hasta}T12:00:00`)}` : ""}`.trim()
-              : "Últimas 50 ventas (ordenadas por fecha de la venta)."}
-          </p>
-          <form action="/ventas" method="get" style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
-            <div className="field">
-              <label htmlFor="vf-desde">Desde</label>
-              <input id="vf-desde" type="date" name="desde" defaultValue={props.desde} />
-            </div>
-            <div className="field">
-              <label htmlFor="vf-hasta">Hasta</label>
-              <input id="vf-hasta" type="date" name="hasta" defaultValue={props.hasta} />
-            </div>
-            <button className="btn small" type="submit">Ver</button>
-            {(props.desde || props.hasta) && (
-              <a href="/ventas" className="btn ghost small">Quitar filtro</a>
-            )}
-          </form>
-        </div>
-        {props.ventas.length === 0 ? (
-          <p className="empty">
-            {props.desde || props.hasta ? "No hay ventas en ese rango de fechas." : "Todavía no cargaste ventas."}
-          </p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Fecha</th>
-                <th>Producto</th>
-                <th>Cant.</th>
-                <th>Medio</th>
-                <th>Total</th>
-                <th>Promo</th>
-                <th>Vendedor</th>
-                <th>Cliente</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {props.ventas.map((v) => (
-                <VentaRow key={v.id} venta={v} isAdmin={isAdmin} />
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <ListadoVentas ventas={props.ventas} desde={props.desde} hasta={props.hasta} isAdmin={isAdmin} />
 
       {isAdmin && props.charts && (
         <>
@@ -162,14 +114,156 @@ export function VentasView(props: Props) {
   );
 }
 
-function VentaRow({ venta, isAdmin }: { venta: VentaDTO; isAdmin: boolean }) {
+
+type ResultadoBusqueda = { ventas: VentaDTO[]; total: number; suma: number; truncado: boolean };
+
+function ListadoVentas({ ventas, desde, hasta, isAdmin }: { ventas: VentaDTO[]; desde: string; hasta: string; isAdmin: boolean }) {
+  const hayRango = Boolean(desde || hasta);
+  const [q, setQ] = useState("");
+  const [todasLasFechas, setTodasLasFechas] = useState(false);
+  const [resultado, setResultado] = useState<ResultadoBusqueda | null>(null);
+  const [buscando, setBuscando] = useState(false);
+  const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null);
+  const [recarga, setRecarga] = useState(0);
+  const pedido = useRef(0);
+
+  const buscaEnTodas = !hayRango || todasLasFechas;
+  const textoActivo = q.trim().length > 0;
+
+  useEffect(() => {
+    if (!textoActivo) {
+      pedido.current++;
+      setResultado(null);
+      setBuscando(false);
+      setErrorBusqueda(null);
+      return;
+    }
+    const id = ++pedido.current;
+    setBuscando(true);
+    const timer = setTimeout(async () => {
+      try {
+        const r = await buscarVentasListado({
+          q,
+          desde: buscaEnTodas ? undefined : desde || undefined,
+          hasta: buscaEnTodas ? undefined : hasta || undefined,
+        });
+        if (id !== pedido.current) return; // llegó una búsqueda más nueva
+        setResultado(r);
+        setErrorBusqueda(null);
+      } catch (e) {
+        if (id !== pedido.current) return;
+        setErrorBusqueda(e instanceof Error ? e.message : "No se pudo buscar");
+      } finally {
+        if (id === pedido.current) setBuscando(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [q, textoActivo, buscaEnTodas, desde, hasta, recarga]);
+
+  const filas = textoActivo && resultado ? resultado.ventas : ventas;
+  const periodo = buscaEnTodas ? "en ninguna fecha" : "en este período";
+
+  return (
+    <div className="card">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 12 }}>
+        <p className="hint" style={{ margin: 0 }}>
+          {desde || hasta
+            ? `Ventas ${desde ? `desde el ${fmtDate(`${desde}T12:00:00`)}` : ""} ${hasta ? `hasta el ${fmtDate(`${hasta}T12:00:00`)}` : ""}`.trim()
+            : "Últimas 50 ventas (ordenadas por fecha de la venta)."}
+        </p>
+        <form action="/ventas" method="get" style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
+          <div className="field">
+            <label htmlFor="vf-desde">Desde</label>
+            <input id="vf-desde" type="date" name="desde" defaultValue={desde} />
+          </div>
+          <div className="field">
+            <label htmlFor="vf-hasta">Hasta</label>
+            <input id="vf-hasta" type="date" name="hasta" defaultValue={hasta} />
+          </div>
+          <button className="btn small" type="submit">Ver</button>
+          {hayRango && <a href="/ventas" className="btn ghost small">Quitar filtro</a>}
+        </form>
+      </div>
+
+      <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
+        <div className="field" style={{ flex: "1 1 320px", maxWidth: 520, margin: 0 }}>
+          <input
+            id="vf-buscar"
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscar venta: producto, color, talle, código, vendedor, cliente o DNI, medio de pago, promo, observaciones..."
+            aria-label="Buscar en las ventas realizadas"
+          />
+        </div>
+        {hayRango ? (
+          <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}>
+            <input type="checkbox" checked={todasLasFechas} onChange={(e) => setTodasLasFechas(e.target.checked)} />
+            Buscar en todas las fechas
+          </label>
+        ) : (
+          <span className="hint" style={{ margin: 0 }}>Sin rango de fechas: busca en todas las ventas.</span>
+        )}
+      </div>
+
+      {textoActivo && (
+        <div className="hint" style={{ margin: "0 0 12px", fontWeight: 600 }} aria-live="polite">
+          {errorBusqueda
+            ? `Error: ${errorBusqueda}`
+            : buscando && !resultado
+              ? "Buscando..."
+              : resultado
+                ? `${resultado.total} ${resultado.total === 1 ? "venta encontrada" : "ventas encontradas"} · Total ${fmt(resultado.suma)}${buscando ? " (actualizando...)" : ""}`
+                : ""}
+          {resultado?.truncado && !errorBusqueda && " — se muestran las primeras 500; afiná la búsqueda para ver el resto."}
+        </div>
+      )}
+
+      {textoActivo && !resultado && !errorBusqueda ? null : filas.length === 0 ? (
+        <p className="empty">
+          {textoActivo
+            ? `No hay ventas que coincidan con tu búsqueda ${periodo}.`
+            : hayRango
+              ? "No hay ventas en ese rango de fechas."
+              : "Todavía no cargaste ventas."}
+        </p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Producto</th>
+              <th>Cant.</th>
+              <th>Medio</th>
+              <th>Total</th>
+              <th>Promo</th>
+              <th>Vendedor</th>
+              <th>Cliente</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {filas.map((v) => (
+              <VentaRow key={v.id} venta={v} isAdmin={isAdmin} onDeleted={() => setRecarga((n) => n + 1)} />
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+function VentaRow({ venta, isAdmin, onDeleted }: { venta: VentaDTO; isAdmin: boolean; onDeleted?: () => void }) {
   const [pending, startTransition] = useTransition();
   const [mostrarObs, setMostrarObs] = useState(false);
 
   function handleDelete() {
     const nombre = confirmarConNombre(`¿Eliminar la venta de ${venta.nombre}${venta.color ? ` · ${venta.color}` : ""}?`);
     if (!nombre) return;
-    startTransition(() => eliminarVenta(venta.id, nombre));
+    startTransition(async () => {
+      await eliminarVenta(venta.id, nombre);
+      onDeleted?.();
+    });
   }
 
   return (

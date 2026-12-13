@@ -254,3 +254,82 @@ export async function eliminarVenta(id: string, responsable: string) {
   await registrarAuditoria("Venta", id, `${venta.nombre}${venta.color ? ` · ${venta.color}` : ""}${venta.talle ? ` (${venta.talle})` : ""} — ${fmtNum(venta.precioVenta)}`, responsable);
   revalidateAfterVenta();
 }
+
+const LIMITE_BUSQUEDA = 500;
+
+/**
+ * Buscador del listado de ventas realizadas. Cada palabra tiene que aparecer en algun
+ * campo (producto, color, talle, codigo de barras, vendedor, cliente por nombre o DNI,
+ * medio de pago, promocion u observaciones). Si no se pasa rango, busca en todas las
+ * fechas. Devuelve ademas el total de ventas encontradas y la suma en pesos de TODAS
+ * las que coinciden (aunque la tabla muestre solo las primeras 500).
+ */
+export async function buscarVentasListado(input: { q: string; desde?: string; hasta?: string }) {
+  await requireRole("admin", "empleada");
+
+  const terminos = input.q.trim().split(/\s+/).filter(Boolean).slice(0, 8);
+
+  const porTermino = terminos.map((t) => {
+    const c = { contains: t, mode: "insensitive" as const };
+    return {
+      OR: [
+        { nombre: c },
+        { color: c },
+        { talle: c },
+        { vendedor: c },
+        { clienteNombre: c },
+        { cliente: { is: { OR: [{ nombre: c }, { dni: c }] } } },
+        { medioPago: c },
+        { pagos: { some: { medio: c } } },
+        { promocionNombre: c },
+        { observaciones: c },
+        { producto: { is: { OR: [{ codigo: c }, { observaciones: c }] } } },
+      ],
+    } satisfies Prisma.VentaWhereInput;
+  });
+
+  const rango: Prisma.VentaWhereInput =
+    input.desde || input.hasta
+      ? {
+          fecha: {
+            ...(input.desde ? { gte: new Date(`${input.desde}T00:00:00`) } : {}),
+            ...(input.hasta ? { lte: new Date(`${input.hasta}T23:59:59.999`) } : {}),
+          },
+        }
+      : {};
+
+  const where: Prisma.VentaWhereInput = { AND: [rango, ...porTermino] };
+
+  const [ventas, totales] = await Promise.all([
+    prisma.venta.findMany({
+      where,
+      orderBy: [{ fecha: "desc" }, { createdAt: "desc" }],
+      take: LIMITE_BUSQUEDA,
+      include: { pagos: true, producto: { select: { observaciones: true } } },
+    }),
+    prisma.venta.findMany({ where, select: { precioVenta: true, cantidad: true } }),
+  ]);
+
+  const suma = totales.reduce((acc, v) => acc + Number(v.precioVenta) * v.cantidad, 0);
+
+  return {
+    ventas: ventas.map((v) => ({
+      id: v.id,
+      fecha: v.fecha.toISOString(),
+      nombre: v.nombre,
+      color: v.color,
+      talle: v.talle,
+      cantidad: v.cantidad,
+      medioPago: v.medioPago,
+      vendedor: v.vendedor,
+      clienteNombre: v.clienteNombre,
+      precioVenta: Number(v.precioVenta),
+      promocionNombre: v.promocionNombre,
+      pagos: v.pagos.map((p) => ({ medio: p.medio, monto: Number(p.monto) })),
+      productoObservaciones: v.producto.observaciones,
+    })),
+    total: totales.length,
+    suma,
+    truncado: totales.length > ventas.length,
+  };
+}
