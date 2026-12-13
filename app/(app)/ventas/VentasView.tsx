@@ -14,9 +14,7 @@ import {
   buscarColoresPorModelo,
   buscarVariantesPorModeloColor,
 } from "@/lib/actions/productos";
-import { BarChart } from "@/components/charts/BarChart";
 import type { Role } from "@/lib/auth";
-import type { ChartEntry } from "@/lib/reports";
 
 type ProductoDTO = {
   id: string;
@@ -63,7 +61,6 @@ type Props = {
   vendedoresNombres: string[];
   config: ConfigDTO;
   coeficientesPorMarca: CoeficientesPorMarcaDTO;
-  charts: { topProductos: ChartEntry[]; topProveedores: ChartEntry[]; medios: ChartEntry[]; vendedores: ChartEntry[] } | null;
   promociones: PromocionDTO[];
   desde: string;
   hasta: string;
@@ -86,30 +83,6 @@ export function VentasView(props: Props) {
       </div>
 
       <ListadoVentas ventas={props.ventas} desde={props.desde} hasta={props.hasta} isAdmin={isAdmin} />
-
-      {isAdmin && props.charts && (
-        <>
-          <div className="section-title">Análisis de ventas</div>
-          <div className="cols-2">
-            <div className="card">
-              <h3 style={{ marginBottom: 12, fontSize: 14 }}>Top productos</h3>
-              <BarChart entries={props.charts.topProductos} />
-            </div>
-            <div className="card">
-              <h3 style={{ marginBottom: 12, fontSize: 14 }}>Top proveedores</h3>
-              <BarChart entries={props.charts.topProveedores} />
-            </div>
-            <div className="card">
-              <h3 style={{ marginBottom: 12, fontSize: 14 }}>Medios de pago</h3>
-              <BarChart entries={props.charts.medios} />
-            </div>
-            <div className="card">
-              <h3 style={{ marginBottom: 12, fontSize: 14 }}>Top vendedores</h3>
-              <BarChart entries={props.charts.vendedores} />
-            </div>
-          </div>
-        </>
-      )}
     </div>
   );
 }

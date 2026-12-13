@@ -1,7 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { getConfig, getCoeficientesPorMarca } from "@/lib/config";
 import { getSession } from "@/lib/auth";
-import { getVentasCharts } from "@/lib/reports";
 import { serialize } from "@/lib/serialize";
 import { VentasView } from "./VentasView";
 
@@ -15,7 +14,7 @@ export default async function VentasPage({
   const { desde, hasta } = await searchParams;
   const hayFiltro = Boolean(desde || hasta);
 
-  const [ventas, clientes, config, coeficientesPorMarca, charts, promociones] = await Promise.all([
+  const [ventas, clientes, config, coeficientesPorMarca, promociones] = await Promise.all([
     prisma.venta.findMany({
       where: hayFiltro
         ? {
@@ -32,7 +31,6 @@ export default async function VentasPage({
     prisma.cliente.findMany({ select: { nombre: true }, orderBy: { nombre: "asc" } }),
     getConfig(),
     getCoeficientesPorMarca(),
-    session!.role === "admin" ? getVentasCharts() : Promise.resolve(null),
     prisma.promocion.findMany({
       where: {
         activa: true,
@@ -55,7 +53,6 @@ export default async function VentasPage({
       vendedoresNombres={config.vendedores}
       config={serialize(config)}
       coeficientesPorMarca={serialize(coeficientesPorMarca)}
-      charts={charts}
       promociones={serialize(promociones)}
       desde={desde ?? ""}
       hasta={hasta ?? ""}
