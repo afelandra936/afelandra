@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { getConfig } from "@/lib/config";
+import { getTallesData } from "@/lib/talles";
 import { toNumber } from "@/lib/format";
 import { serialize } from "@/lib/serialize";
 import { MEDIOS } from "@/lib/pricing";
@@ -32,6 +33,7 @@ export default async function ResumenPage({
     vouchersCaja,
     movimientosCaja,
     auditoria,
+    tallesData,
   ] = await Promise.all([
     prisma.venta.findMany({ where: { fecha: { gte: inicioHoy } }, include: { pagos: true } }),
     prisma.venta.findMany({ where: { fecha: { gte: inicioMes } } }),
@@ -44,6 +46,7 @@ export default async function ResumenPage({
     prisma.voucher.findMany({ where: { fecha: { gte: inicioCaja, lte: finCaja } } }),
     prisma.movimientoCaja.findMany({ where: { fecha: { gte: inicioCaja, lte: finCaja } }, orderBy: { createdAt: "desc" } }),
     listarAuditoria(),
+    getTallesData(),
   ]);
 
   const facturacionHoy = ventasHoy.reduce((acc, v) => acc + toNumber(v.precioVenta) * v.cantidad, 0);
@@ -106,6 +109,8 @@ export default async function ResumenPage({
         movimientosCaja.map((m) => ({ id: m.id, fecha: m.fecha.toISOString(), tipo: m.tipo, monto: m.monto, motivo: m.motivo }))
       )}
       auditoria={auditoria}
+      listasTalles={tallesData.listas}
+      tiposTalles={tallesData.tipos}
     />
   );
 }

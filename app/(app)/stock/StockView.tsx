@@ -38,18 +38,16 @@ type Props = {
   productos: ProductoDTO[];
   tiposCalzado: string[];
   tiposAccesorio: string[];
-  tallesCalzado: string[];
-  tallesIndumentaria: string[];
-  tallesJeans: string[];
+  /** tipo -> talles de la lista que le corresponde (configurable en Resumen), en su orden. */
+  tallesPorTipo: Record<string, string[]>;
   proveedoresNombres: string[];
   marcasProductos: string[];
   sinMovimientoIds: string[];
 };
 
-/** Jeans tiene su propia numeración (34, 36, 38...); el resto de indumentaria comparte S/M/L. */
-function ordenTallesPara(tipo: string, tiposAccesorio: string[], props: { tallesCalzado: string[]; tallesIndumentaria: string[]; tallesJeans: string[] }): string[] {
-  if (tipo === "Jeans") return props.tallesJeans;
-  return tiposAccesorio.includes(tipo) ? props.tallesIndumentaria : props.tallesCalzado;
+/** Talles de la lista asignada a ese tipo (se configura en Resumen), en el orden elegido. */
+function ordenTallesPara(tipo: string, tallesPorTipo: Record<string, string[]>): string[] {
+  return tallesPorTipo[tipo] ?? [];
 }
 
 export function StockView(props: Props) {
@@ -99,7 +97,7 @@ export function StockView(props: Props) {
 
     return gruposConFecha.map((grupo) => {
       const esAcc = tiposAccesorioSet.has(grupo.items[0].tipo);
-      const ordenTalles = ordenTallesPara(grupo.items[0].tipo, props.tiposAccesorio, props);
+      const ordenTalles = ordenTallesPara(grupo.items[0].tipo, props.tallesPorTipo);
       const talleIndex = (talle: string) => (talle ? ordenTalles.indexOf(talle) : -1);
       const itemsOrdenados = [...grupo.items].sort((a, b) => {
         const colorCmp = a.color.localeCompare(b.color, "es");
@@ -110,7 +108,7 @@ export function StockView(props: Props) {
       });
       return { nombre: grupo.nombre, tipo: grupo.items[0].tipo, esAccesorio: esAcc, items: itemsOrdenados };
     });
-  }, [productosFiltrados, tiposAccesorioSet, props.tiposAccesorio, props.tallesCalzado, props.tallesIndumentaria, props.tallesJeans]);
+  }, [productosFiltrados, tiposAccesorioSet, props.tallesPorTipo]);
 
   // IDs de todas las variantes de talle de cada modelo, agrupadas por nombre exacto,
   // calculado sobre TODOS los productos (no solo los filtrados) para que "aplicar a
@@ -232,7 +230,8 @@ export function StockView(props: Props) {
               idsMismoModelo={idsPorNombre.get(grupo.nombre) ?? []}
               sinMovimientoSet={sinMovimientoSet}
               ultimosIds={ultimosIds}
-              talleOpciones={["Único", ...ordenTallesPara(grupo.tipo, props.tiposAccesorio, props)]}
+              talleOpciones={["Único", ...ordenTallesPara(grupo.tipo, props.tallesPorTipo)]}
+              tallesPorTipo={props.tallesPorTipo}
             />
           ))
         )}
@@ -252,6 +251,7 @@ function ModeloGroupSection({
   sinMovimientoSet,
   ultimosIds,
   talleOpciones,
+  tallesPorTipo,
 }: {
   grupo: { nombre: string; tipo: string; esAccesorio: boolean; items: ProductoDTO[] };
   role: Role;
@@ -263,6 +263,7 @@ function ModeloGroupSection({
   sinMovimientoSet: Set<string>;
   ultimosIds: Set<string>;
   talleOpciones: string[];
+  tallesPorTipo: Record<string, string[]>;
 }) {
   const isAdmin = role === "admin";
   const nuevosEnGrupo = grupo.items.filter((p) => ultimosIds.has(p.id));
@@ -336,6 +337,7 @@ function ModeloGroupSection({
                 tiposCalzado={tiposCalzado}
                 tiposAccesorio={tiposAccesorio}
                 marcasProductos={marcasProductos}
+                tallesPorTipo={tallesPorTipo}
                 idsMismoModelo={idsMismoModelo}
                 sinMovimiento={producto.stock > 0 && sinMovimientoSet.has(producto.id)}
                 nuevo={ultimosIds.has(producto.id)}
@@ -436,6 +438,7 @@ function VarianteChip({
   tiposCalzado,
   tiposAccesorio,
   marcasProductos,
+  tallesPorTipo,
   idsMismoModelo,
 }: {
   producto: ProductoDTO;
@@ -446,6 +449,7 @@ function VarianteChip({
   tiposCalzado: string[];
   tiposAccesorio: string[];
   marcasProductos: string[];
+  tallesPorTipo: Record<string, string[]>;
   idsMismoModelo: string[];
 }) {
   const isAdmin = role === "admin";
@@ -490,6 +494,7 @@ function VarianteChip({
         tiposCalzado={tiposCalzado}
         tiposAccesorio={tiposAccesorio}
         marcasProductos={marcasProductos}
+        tallesPorTipo={tallesPorTipo}
         idsMismoModelo={idsMismoModelo}
         onDuplicate={onDuplicate}
         onDone={() => setEditing(false)}
@@ -564,6 +569,7 @@ function EditProductoRow({
   tiposCalzado,
   tiposAccesorio,
   marcasProductos,
+  tallesPorTipo,
   idsMismoModelo,
   onDuplicate,
   onDone,
@@ -573,6 +579,7 @@ function EditProductoRow({
   tiposCalzado: string[];
   tiposAccesorio: string[];
   marcasProductos: string[];
+  tallesPorTipo: Record<string, string[]>;
   idsMismoModelo: string[];
   onDuplicate: (producto: ProductoDTO) => void;
   onDone: () => void;
@@ -693,7 +700,19 @@ function EditProductoRow({
           </div>
           <div className="field">
             <label htmlFor={`ep-talle-${producto.id}`}>Talle</label>
-            <input id={`ep-talle-${producto.id}`} value={talle} onChange={(e) => setTalle(e.target.value)} style={{ width: 70 }} />
+            <input
+              id={`ep-talle-${producto.id}`}
+              list={`ep-talles-${producto.id}`}
+              value={talle}
+              onChange={(e) => setTalle(e.target.value)}
+              style={{ width: 70 }}
+            />
+            <datalist id={`ep-talles-${producto.id}`}>
+              <option value="Único" />
+              {ordenTallesPara(tipo, tallesPorTipo).map((t) => (
+                <option key={t} value={t} />
+              ))}
+            </datalist>
           </div>
           <div className="field">
             <label htmlFor={`ep-codigo-${producto.id}`}>Código</label>
@@ -779,7 +798,7 @@ function NuevoProductoForm(props: Props & { seed: ProductoDTO | null; onDone: ()
   }
 
   const esAccesorio = props.tiposAccesorio.includes(tipo);
-  const chips = ["Único", ...ordenTallesPara(tipo, props.tiposAccesorio, props)];
+  const chips = ["Único", ...ordenTallesPara(tipo, props.tallesPorTipo)];
 
   function toggleChip(talle: string) {
     setSeleccion((prev) => ({

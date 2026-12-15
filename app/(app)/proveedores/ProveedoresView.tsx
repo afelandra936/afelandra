@@ -51,6 +51,7 @@ export function ProveedoresView({
   tiposCalzado,
   tiposAccesorio,
   marcasProductos,
+  tallesPorTipo,
 }: {
   proveedores: ProveedorDTO[];
   chartFacturado: ChartEntry[];
@@ -58,6 +59,7 @@ export function ProveedoresView({
   tiposCalzado: string[];
   tiposAccesorio: string[];
   marcasProductos: string[];
+  tallesPorTipo: Record<string, string[]>;
 }) {
   return (
     <div className="view active">
@@ -99,7 +101,7 @@ export function ProveedoresView({
 
       <div className="section-title">Remitos (mercadería recibida)</div>
       <div className="card" style={{ marginBottom: 24 }}>
-        <NuevoRemitoForm proveedores={proveedores} tiposCalzado={tiposCalzado} tiposAccesorio={tiposAccesorio} marcasProductos={marcasProductos} />
+        <NuevoRemitoForm proveedores={proveedores} tiposCalzado={tiposCalzado} tiposAccesorio={tiposAccesorio} marcasProductos={marcasProductos} tallesPorTipo={tallesPorTipo} />
         <RemitosTable proveedores={proveedores} />
       </div>
 
@@ -363,11 +365,13 @@ function NuevoRemitoForm({
   tiposCalzado,
   tiposAccesorio,
   marcasProductos,
+  tallesPorTipo,
 }: {
   proveedores: ProveedorDTO[];
   tiposCalzado: string[];
   tiposAccesorio: string[];
   marcasProductos: string[];
+  tallesPorTipo: Record<string, string[]>;
 }) {
   const [proveedorId, setProveedorId] = useState("");
   const [fecha, setFecha] = useState(() => new Date().toISOString().slice(0, 10));
@@ -468,6 +472,7 @@ function NuevoRemitoForm({
             tiposCalzado={tiposCalzado}
             tiposAccesorio={tiposAccesorio}
             marcasProductos={marcasProductos}
+            tallesPorTipo={tallesPorTipo}
             onChange={(patch) => actualizarItem(it.clave, patch)}
             onRemove={() => quitarItem(it.clave)}
           />
@@ -488,6 +493,7 @@ function RemitoItemRow({
   tiposCalzado,
   tiposAccesorio,
   marcasProductos,
+  tallesPorTipo,
   onChange,
   onRemove,
 }: {
@@ -495,6 +501,7 @@ function RemitoItemRow({
   tiposCalzado: string[];
   tiposAccesorio: string[];
   marcasProductos: string[];
+  tallesPorTipo: Record<string, string[]>;
   onChange: (patch: Partial<ItemBorrador>) => void;
   onRemove: () => void;
 }) {
@@ -629,7 +636,16 @@ function RemitoItemRow({
           </div>
           <div className="field">
             <label>Talle</label>
-            <input value={item.talle} onChange={(e) => onChange({ talle: e.target.value })} placeholder={esAccesorio ? "M" : "38"} />
+            <input
+              value={item.talle}
+              onChange={(e) => onChange({ talle: e.target.value })}
+              placeholder={esAccesorio ? "M" : "38"}
+              list={`ri-talles-${item.clave}`}
+            />
+            <datalist id={`ri-talles-${item.clave}`}>
+              <option value="Único" />
+              {(tallesPorTipo[item.tipo] ?? []).map((t) => <option key={t} value={t} />)}
+            </datalist>
           </div>
         </>
       ) : (
@@ -656,7 +672,19 @@ function RemitoItemRow({
                 <option value="__nuevo__">+ Talle nuevo</option>
               </select>
               {item.talleEsNuevo && (
-                <input value={item.talle} onChange={(e) => onChange({ talle: e.target.value })} placeholder="Talle nuevo" style={{ marginTop: 4 }} />
+                <>
+                <input
+                  value={item.talle}
+                  onChange={(e) => onChange({ talle: e.target.value })}
+                  placeholder="Talle nuevo"
+                  style={{ marginTop: 4 }}
+                  list={`ri-talles-${item.clave}`}
+                />
+                <datalist id={`ri-talles-${item.clave}`}>
+                  <option value="Único" />
+                  {(tallesPorTipo[item.tipo] ?? []).map((t) => <option key={t} value={t} />)}
+                </datalist>
+                </>
               )}
             </div>
           )}

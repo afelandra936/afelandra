@@ -338,6 +338,28 @@ model Config {
   updatedAt          DateTime @updatedAt
 }
 
+/**
+ * Listas de talles con orden propio. Los productos guardan su talle como texto: la lista solo
+ * define qué talles se ofrecen y en qué orden, así que cambiarla nunca modifica productos.
+ */
+model ListaTalles {
+  id        String   @id @default(cuid())
+  nombre    String   @unique
+  talles    String[] // en el orden elegido
+  createdAt DateTime @default(now())
+
+  tipos TipoTalles[]
+}
+
+/** Qué lista de talles usa cada tipo de producto (los tipos sin fila usan la lista habitual de su grupo). */
+model TipoTalles {
+  tipo    String      @id
+  listaId String
+  lista   ListaTalles @relation(fields: [listaId], references: [id], onDelete: Restrict)
+
+  @@index([listaId])
+}
+
 /** Coeficientes propios por marca; si una marca no tiene fila acá, se usan los de Config. */
 model CoeficienteMarca {
   id            String   @id @default(cuid())

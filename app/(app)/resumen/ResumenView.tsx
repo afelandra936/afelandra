@@ -17,6 +17,7 @@ import { exportarDatos, importarDatos } from "@/lib/actions/backup";
 import { crearMovimientoCaja, eliminarMovimientoCaja, type MovimientoCajaDTO } from "@/lib/actions/caja";
 import type { AuditLogDTO } from "@/lib/actions/auditoria";
 import { confirmarConNombre } from "@/lib/client/confirmar";
+import { ListasTallesSection, type ListaTallesDTO, type TipoConListaDTO } from "./ListasTalles";
 
 type ConfigDTO = {
   debito: number;
@@ -24,9 +25,6 @@ type ConfigDTO = {
   credito3: number;
   credito6: number;
   contado: number;
-  talles: string[];
-  tallesIndumentaria: string[];
-  tallesJeans: string[];
   tiposCalzado: string[];
   tiposAccesorio: string[];
   vendedores: string[];
@@ -59,6 +57,8 @@ export function ResumenView({
   fechaCaja,
   movimientosCaja,
   auditoria,
+  listasTalles,
+  tiposTalles,
 }: {
   metrics: { facturacionHoy: number; facturacionMes: number; gananciaEstimadaMes: number; ticketPromedioMes: number };
   efectivoPorSucursal: { label: string; value: number }[];
@@ -69,6 +69,8 @@ export function ResumenView({
   fechaCaja: string;
   movimientosCaja: MovimientoCajaDTO[];
   auditoria: AuditLogDTO[];
+  listasTalles: ListaTallesDTO[];
+  tiposTalles: TipoConListaDTO[];
 }) {
   const esHoy = fechaCaja === new Date().toISOString().slice(0, 10);
   return (
@@ -160,14 +162,14 @@ export function ResumenView({
         <CoeficientesMarcaSection coeficientesMarca={coeficientesMarca} marcasProductos={marcasProductos} />
       </div>
 
-      <div className="section-title">Talles y tipos de producto</div>
+      <div className="section-title">Tipos de producto</div>
       <div className="card cols-2" style={{ marginBottom: 24 }}>
-        <ListaEditable titulo="Talles de calzado" campo="talles" valores={config.talles} />
-        <ListaEditable titulo="Talles de indumentaria" campo="tallesIndumentaria" valores={config.tallesIndumentaria} />
-        <ListaEditable titulo="Talles de Jeans" campo="tallesJeans" valores={config.tallesJeans} />
         <ListaEditable titulo="Tipos de calzado" campo="tiposCalzado" valores={config.tiposCalzado} />
         <ListaEditable titulo="Tipos de accesorio" campo="tiposAccesorio" valores={config.tiposAccesorio} />
       </div>
+
+      <div className="section-title">Listas de talles</div>
+      <ListasTallesSection listas={listasTalles} tipos={tiposTalles} />
 
       <div className="section-title">Vendedores</div>
       <div className="card" style={{ marginBottom: 24 }}>
@@ -557,7 +559,7 @@ function ListaEditable({
   valores,
 }: {
   titulo: string;
-  campo: "talles" | "tallesIndumentaria" | "tallesJeans" | "tiposCalzado" | "tiposAccesorio" | "vendedores";
+  campo: "tiposCalzado" | "tiposAccesorio" | "vendedores";
   valores: string[];
 }) {
   const [nuevo, setNuevo] = useState("");

@@ -2,10 +2,11 @@ import { prisma } from "@/lib/prisma";
 import { calcularDeuda, montoConIva } from "@/lib/suppliers";
 import { serialize } from "@/lib/serialize";
 import { getConfig } from "@/lib/config";
+import { getTallesData } from "@/lib/talles";
 import { ProveedoresView } from "./ProveedoresView";
 
 export default async function ProveedoresPage() {
-  const [proveedores, config, productos] = await Promise.all([
+  const [proveedores, config, productos, { tallesPorTipo }] = await Promise.all([
     prisma.proveedor.findMany({
       include: {
         remitos: { include: { items: true }, orderBy: [{ fecha: "desc" }, { createdAt: "desc" }] },
@@ -15,6 +16,7 @@ export default async function ProveedoresPage() {
     }),
     getConfig(),
     prisma.producto.findMany({ select: { marca: true } }),
+    getTallesData(),
   ]);
 
   const marcasProductos = [...new Set(productos.map((p) => p.marca.trim()).filter(Boolean))].sort((a, b) =>
@@ -42,6 +44,7 @@ export default async function ProveedoresPage() {
       tiposCalzado={config.tiposCalzado}
       tiposAccesorio={config.tiposAccesorio}
       marcasProductos={marcasProductos}
+      tallesPorTipo={tallesPorTipo}
     />
   );
 }

@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
+import { getTallesData, compararTallesEnLista } from "@/lib/talles";
 import { toNumber } from "@/lib/format";
 import { getConfig, getCoeficientesPorMarca } from "@/lib/config";
 import { MEDIOS, precioUnitario, resolverCoeficientes } from "@/lib/pricing";
@@ -44,13 +45,6 @@ function aBusqueda(p: {
     codigo: p.codigo,
     observaciones: p.observaciones,
   };
-}
-
-function compararTalle(a: string, b: string): number {
-  const na = Number(a);
-  const nb = Number(b);
-  if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
-  return a.localeCompare(b, "es");
 }
 
 /** Búsqueda server-side para el autocompletado de Ventas: no manda el catálogo entero al cliente. */
@@ -177,7 +171,10 @@ export async function buscarVariantesPorModeloColor(nombre: string, color: strin
   const colorTrim = color.trim();
   const productos = await prisma.producto.findMany({ where: { nombre, stock: { gt: 0 } } });
   const filtrados = productos.filter((p) => p.color.trim() === colorTrim);
-  return filtrados.map(aBusqueda).sort((a, b) => compararTalle(a.talle, b.talle));
+  const { tallesPorTipo } = await getTallesData();
+  return filtrados
+    .sort((a, b) => compararTallesEnLista(tallesPorTipo[a.tipo] ?? [], a.talle, b.talle))
+    .map(aBusqueda);
 }
 
 // ---------- Búsqueda para Remitos: igual que la de Ventas, pero sin filtrar por stock>0
@@ -223,7 +220,10 @@ export async function buscarVariantesParaRemito(nombre: string, color: string): 
   const colorTrim = color.trim();
   const productos = await prisma.producto.findMany({ where: { nombre } });
   const filtrados = productos.filter((p) => p.color.trim() === colorTrim);
-  return filtrados.map(aBusqueda).sort((a, b) => compararTalle(a.talle, b.talle));
+  const { tallesPorTipo } = await getTallesData();
+  return filtrados
+    .sort((a, b) => compararTallesEnLista(tallesPorTipo[a.tipo] ?? [], a.talle, b.talle))
+    .map(aBusqueda);
 }
 
 /** Tipo y marca de un modelo ya existente, para pre-completar un talle nuevo de ese mismo modelo. */
